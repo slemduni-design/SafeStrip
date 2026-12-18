@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="SafeStrip — Local-First Privacy & File Sanitizer. Strip EXIF/XMP/GPS metadata, irreversibly redact images, and anonymize PII in logs 100% offline in your browser.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; connect-src 'none';">
+  <title>SafeStrip — Local-First Privacy &amp; File Sanitizer</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/exif.js"></script>
+  <script defer src="js/redactor.js"></script>
+  <script defer src="js/anonymizer.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <svg class="brand-mark" width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.5 12 23C16.6 21.5 20 16.8 20 11.5V5.5L12 2Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M8.5 12L10.8 14.3L15.5 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <h1 class="brand-title">SafeStrip</h1>
+        <p class="brand-subtitle">Local-First Privacy &amp; File Sanitizer</p>
+      </div>
+    </div>
+
+    <div class="header-status">
+      <span class="status-pill" id="network-status" title="Content Security Policy blocks all outbound network connections">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>Zero-Network Sandbox</span>
+      </span>
+      <span class="session-stat" id="session-stat">0 items sanitized</span>
+    </div>
+  </header>
+
+  <nav class="mode-nav" role="tablist" aria-label="Sanitizer tools">
+    <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" aria-controls="panel-metadata" id="tab-metadata" data-tab="metadata">
+      Metadata Stripper
+    </button>
+    <button type="button" class="mode-tab" role="tab" aria-selected="false" aria-controls="panel-redactor" id="tab-redactor" data-tab="redactor">
+      Visual Redactor
+    </button>
+    <button type="button" class="mode-tab" role="tab" aria-selected="false" aria-controls="panel-anonymizer" id="tab-anonymizer" data-tab="anonymizer">
+      Text &amp; Log Anonymizer
+    </button>
+  </nav>
+
+  <main class="workspace">
+    <!-- TAB 1: METADATA STRIPPER -->
+    <section id="panel-metadata" class="tool-panel is-active" role="tabpanel" aria-labelledby="tab-metadata">
+      <div class="panel-grid">
+        <div class="panel-column">
+          <div class="dropzone" id="meta-dropzone" tabindex="0" role="button" aria-label="Drop JPEG, PNG, or WebP files here or click to select">
+            <input type="file" id="meta-file-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple hidden>
+            <p class="dropzone-title">Drop JPEG, PNG, or WebP images here</p>
+            <p class="dropzone-hint">Files are parsed in local memory and never leave this device.</p>
+            <button type="button" class="btn btn-primary" id="meta-browse-btn">Select Images</button>
+          </div>
+
+          <div class="control-card">
+            <h2 class="section-heading">Sanitization Policy</h2>
+            <label class="checkbox-row">
+              <input type="checkbox" id="meta-keep-icc">
+              <span>Preserve ICC Color Profile (APP2)</span>
+            </label>
+            <label class="checkbox-row">
+              <input type="checkbox" id="meta-deep-wash">
+              <span>Deep Pixel Wash (re-encode via Canvas to defeat steganography; lossy for JPEG)</span>
+            </label>
+            <div class="action-row">
+              <button type="button" class="btn btn-primary" id="meta-strip-all-btn" disabled>Sanitize &amp; Download All</button>
+              <button type="button" class="btn btn-ghost" id="meta-clear-btn" disabled>Clear Queue</button>
+            </div>
+          </div>
+
+          <div class="queue-card">
+            <h2 class="section-heading">File Queue</h2>
+            <ul class="file-list" id="meta-file-list">
+              <li class="empty-state">No images queued yet.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="panel-column">
+          <div class="inspector-card">
+            <div class="inspector-header">
+              <h2 class="section-heading">Binary Metadata Inspector</h2>
+              <span class="inspector-badge" id="meta-inspector-badge">Waiting for file</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="meta-findings-table">
+                <thead>
+                  <tr>
+                    <th>Severity</th>
+                    <th>Segment</th>
+                    <th>Tag</th>
+                    <th>Extracted Value</th>
+                  </tr>
+                </thead>
+                <tbody id="meta-findings-body">
+                  <tr>
+                    <td colspan="4" class="empty-cell">Select a file from the queue to inspect EXIF, GPS, XMP, IPTC, and PNG chunks.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: VISUAL REDACTOR -->
+    <section id="panel-redactor" class="tool-panel" role="tabpanel" aria-labelledby="tab-redactor" hidden>
+      <div class="redactor-toolbar">
+        <div class="toolbar-group">
+          <input type="file" id="redactor-file-input" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" hidden>
+          <button type="button" class="btn btn-primary" id="redactor-open-btn">Open Image</button>
+        </div>
+
+        <div class="toolbar-group" role="group" aria-label="Redaction mode">
+          <button type="button" class="btn btn-toggle is-active" data-redaction-mode="blackout">Blackout</button>
+          <button type="button" class="btn btn-toggle" data-redaction-mode="pixelate">Pixelate</button>
+          <button type="button" class="btn btn-toggle" data-redaction-mode="blur">Blur</button>
+        </div>
+
+        <div class="toolbar-group">
+          <label class="range-label" for="redactor-intensity">Strength</label>
+          <input type="range" id="redactor-intensity" min="6" max="32" value="16">
+          <span class="mono-val" id="redactor-intensity-val">16</span>
+        </div>
+
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-ghost" id="redactor-undo-btn" disabled>Undo</button>
+          <button type="button" class="btn btn-ghost" id="redactor-redo-btn" disabled>Redo</button>
+          <button type="button" class="btn btn-ghost" id="redactor-clear-btn" disabled>Reset</button>
+        </div>
+
+        <div class="toolbar-group toolbar-right">
+          <select id="redactor-export-format" class="select-input" aria-label="Export format">
+            <option value="image/png">Export PNG (Lossless)</option>
+            <option value="image/jpeg">Export JPEG (92%)</option>
+            <option value="image/webp">Export WebP (92%)</option>
+          </select>
+          <button type="button" class="btn btn-safe" id="redactor-export-btn" disabled>Bake &amp; Download</button>
+        </div>
+      </div>
+
+      <div class="canvas-stage" id="redactor-stage">
+        <div class="canvas-placeholder" id="redactor-placeholder">
+          <p>Open an image or drop one here, then click and drag across sensitive areas to permanently overwrite pixels.</p>
+        </div>
+        <canvas id="redactor-canvas" hidden></canvas>
+      </div>
+
+      <div class="redactor-footer">
+        <span id="redactor-status-text" class="mono-val">No image loaded</span>
+        <span class="hint-text">All redactions are baked destructively into a fresh canvas with zero metadata.</span>
+      </div>
+    </section>
+
+    <!-- TAB 3: TEXT & LOG ANONYMIZER -->
+    <section id="panel-anonymizer" class="tool-panel" role="tabpanel" aria-labelledby="tab-anonymizer" hidden>
+      <div class="anonymizer-controls">
+        <div class="toolbar-group">
+          <input type="file" id="anon-file-input" accept=".txt,.log,.json,.csv,.env,.md,.xml,.yml,.yaml" hidden>
+          <button type="button" class="btn btn-ghost" id="anon-load-file-btn">Load Text/Log File</button>
+          <button type="button" class="btn btn-ghost" id="anon-sample-btn">Load Sample Log</button>
+        </div>
+
+        <div class="toolbar-group">
+          <label class="range-label" for="anon-mode-select">Masking</label>
+          <select id="anon-mode-select" class="select-input">
+            <option value="placeholder">Consistent Tokens ([EMAIL_1])</option>
+            <option value="block">Solid Block (████████)</option>
+            <option value="partial">Partial Mask (j***@domain.com)</option>
+          </select>
+        </div>
+
+        <div class="toolbar-group toolbar-right">
+          <button type="button" class="btn btn-primary" id="anon-run-btn">Sanitize Text</button>
+          <button type="button" class="btn btn-safe" id="anon-copy-btn" disabled>Copy Output</button>
+          <button type="button" class="btn btn-ghost" id="anon-download-btn" disabled>Download .txt</button>
+        </div>
+      </div>
+
+      <div class="category-bar" id="anon-category-bar" aria-label="Detection categories"></div>
+
+      <div class="split-editor">
+        <div class="editor-pane">
+          <div class="pane-header">
+            <label for="anon-input">Raw Input (Logs, Configs, JSON, Notes)</label>
+            <span class="mono-val" id="anon-input-len">0 chars</span>
+          </div>
+          <textarea id="anon-input" class="code-textarea" spellcheck="false" placeholder="Paste server logs, .env configs, crash dumps, or emails here..."></textarea>
+        </div>
+
+        <div class="editor-pane">
+          <div class="pane-header">
+            <label for="anon-output">Sanitized Output</label>
+            <span class="mono-val" id="anon-match-count">0 matches redacted</span>
+          </div>
+          <textarea id="anon-output" class="code-textarea" spellcheck="false" readonly placeholder="Sanitized output will appear here..."></textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="audit-bar">
+    <span class="audit-label">Local Audit Log</span>
+    <span class="audit-latest" id="audit-latest">Ready. All processing occurs strictly inside browser memory.</span>
+  </footer>
+</body>
+</html>
